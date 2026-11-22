@@ -1,0 +1,27 @@
+name = "fulltext-rss"
+main = "src/index.ts"
+account_id = "5939a01ad2e9933b8bf1db22f8db3fe8"
+compatibility_date = "2026-10-01"
+compatibility_flags = ["nodejs_compat"]
+
+# wrangler d1 create fulltext-rss で作成 (2026-11-22)
+[[d1_databases]]
+binding = "DB"
+database_name = "fulltext-rss"
+database_id = "cbaed05e-361b-4b37-be04-42a47fee8edb"
+migrations_dir = "migrations"
+
+# wrangler kv namespace create CACHE で作成 (2026-11-22)
+[[kv_namespaces]]
+binding = "CACHE"
+id = "e50c29a59eb843d597e28afdf91df617"
+
+[vars]
+# 1フィードあたり本文を取得する記事数のデフォルト / 上限
+DEFAULT_LIMIT = "20"
+MAX_LIMIT = "30"
+# 複数ページ記事で辿る最大ページ数 (1ページ目を含む)
+MAX_PAGES = "5"
+# 1リクエストあたりの外部 fetch 上限。Free プランのサブリクエスト上限 (50) に余裕を持たせた値。
+# Paid プランなら増やしてよい
+SUBREQUEST_BUDGET = "45"
