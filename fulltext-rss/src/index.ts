@@ -2,6 +2,7 @@ import { FeedError } from "./feed";
 import { buildFullTextFeed } from "./fulltext";
 
 const RESPONSE_TTL = 600; // 生成したRSSを Cache API に保持する秒数
+const PARTIAL_RESPONSE_TTL = 60; // partial を含むレスポンスの Cache-Control (Cache API には保存しない)
 
 function error(status: number, message: string): Response {
   return new Response(`${message}\n`, {
@@ -79,16 +80,18 @@ export default {
         subrequestBudget: Number(env.SUBREQUEST_BUDGET ?? 45),
       });
       const stats = items.reduce<Record<string, number>>((a, i) => ((a[i.status] = (a[i.status] ?? 0) + 1), a), {});
+      // 続きのページが欠けた記事 (partial) を含むときは、完全版が取れ次第配信できるよう短くキャッシュする
+      const hasPartial = items.some((i) => i.status === "partial");
       const res = new Response(xml, {
         headers: {
           "Content-Type": "application/rss+xml; charset=utf-8",
-          "Cache-Control": `public, max-age=${RESPONSE_TTL}`,
+          "Cache-Control": `public, max-age=${hasPartial ? PARTIAL_RESPONSE_TTL : RESPONSE_TTL}`,
           "X-Fulltext-Stats": Object.entries(stats)
             .map(([k, v]) => `${k}=${v}`)
             .join(", "),
         },
       });
-      ctx.waitUntil(cache.put(cacheReq, res.clone()));
+      if (!hasPartial) ctx.waitUntil(cache.put(cacheReq, res.clone()));
       return res;
     } catch (e) {
       const msg = e instanceof FeedError ? e.message : `フィードを取得できません: ${(e as Error).message}`;

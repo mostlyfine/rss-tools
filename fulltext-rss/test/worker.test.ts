@@ -54,4 +54,32 @@ describe("worker", () => {
     expect(await res2.text()).toBe(xml);
     expect(calls).toEqual([]);
   });
+
+  it("続きのページが欠けた記事 (partial) を含むレスポンスは Cache API に保存せず max-age=60", async () => {
+    await env.DB.exec("DELETE FROM rules");
+    await env.DB.prepare("INSERT INTO rules (url_pattern, xpath, next_xpath) VALUES (?, ?, ?)")
+      .bind("^https://ex\\.com/", '//div[@id="body"]', '//a[@rel="next"]')
+      .run();
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = String(input instanceof Request ? input.url : input);
+      calls.push(url);
+      if (url === "https://ex.com/multi.xml") return new Response(FEED.replace("https://ex.com/e1", "https://ex.com/m1"));
+      if (url === "https://ex.com/m1")
+        return new Response('<html><body><div id="body"><p>1ページ目</p></div><a rel="next" href="/m1/2">次へ</a></body></html>');
+      return new Response("", { status: 503 }); // /m1/2 は取得できない
+    });
+    const url = "https://api.test/?url=" + encodeURIComponent("https://ex.com/multi.xml");
+    const res = await exports.default.fetch(url);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-fulltext-stats")).toBe("partial=1");
+    expect(res.headers.get("cache-control")).toBe("public, max-age=60");
+    const xml = await res.text();
+    expect(xml).toContain("1ページ目");
+    expect(xml).toContain('※ 2 ページ目以降を取得できませんでした。<a href="https://ex.com/m1/2">元記事で続きを読む</a>');
+
+    await new Promise((r) => setTimeout(r, 50));
+    calls.length = 0;
+    await (await exports.default.fetch(url)).text();
+    expect(calls).toContain("https://ex.com/m1/2"); // キャッシュされていないので取り直す
+  });
 });

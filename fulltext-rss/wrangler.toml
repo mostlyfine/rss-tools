@@ -4,6 +4,10 @@ account_id = "5939a01ad2e9933b8bf1db22f8db3fe8"
 compatibility_date = "2026-10-01"
 compatibility_flags = ["nodejs_compat"]
 
+# Workers Logs (ダッシュボードの Observability で console.warn などを確認できる)
+[observability]
+enabled = true
+
 # wrangler d1 create fulltext-rss で作成 (2026-11-22)
 [[d1_databases]]
 binding = "DB"

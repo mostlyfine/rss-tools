@@ -88,12 +88,68 @@ describe("複数ページ記事", () => {
     expect(calls).toHaveLength(5);
     expect(r.items.map((i) => i.status)).toEqual(["extracted", "partial", "extracted"]);
     expect(r.items[1].content).toContain("y1");
+    expect(r.items[1].content).toContain('※ 2 ページ目以降を取得できませんでした。<a href="https://ex.com/y/2">元記事で続きを読む</a>');
 
     // partial はキャッシュされていないので次回は取り直す
     const { fetcher: f2 } = site(pages);
     const r2 = await buildFullTextFeed("https://ex.com/feed", "s", env, { limit: 10, fetcher: f2 });
     expect(r2.items.map((i) => i.status)).toEqual(["cache", "extracted", "cache"]);
     expect(r2.items[1].content).toMatch(/y1[\s\S]*y2/);
+  });
+
+  it("2 ページ目の一時的な失敗 (500 / 例外) は 1 回再試行して連結し、KV に保存する", async () => {
+    for (const failure of ["500", "throw"] as const) {
+      const pages: Record<string, string> = {
+        "https://ex.com/feed": feedOf([`https://ex.com/r-${failure}`]),
+        [`https://ex.com/r-${failure}`]: page("<p>R1</p>", `/r-${failure}/2`),
+        [`https://ex.com/r-${failure}/2`]: page("<p>R2</p>"),
+      };
+      const calls: string[] = [];
+      let failedOnce = false;
+      const fetcher = async (input: RequestInfo | URL) => {
+        const url = String(input);
+        calls.push(url);
+        if (url.endsWith("/2") && !failedOnce) {
+          failedOnce = true;
+          if (failure === "throw") throw new Error("The operation was aborted due to timeout");
+          return new Response("busy", { status: 500 });
+        }
+        return url in pages ? new Response(pages[url]) : new Response("nf", { status: 404 });
+      };
+      const r = await buildFullTextFeed("https://ex.com/feed", "s", env, { limit: 10, fetcher });
+      expect(r.items[0].status).toBe("extracted");
+      expect(r.items[0].content).toMatch(/R1[\s\S]*R2/);
+      expect(r.items[0].content).not.toContain("取得できませんでした");
+      expect(calls.filter((c) => c.endsWith("/2"))).toHaveLength(2);
+      // 完全版なので KV に保存され、次回はキャッシュから返る
+      const r2 = await buildFullTextFeed("https://ex.com/feed", "s", env, { limit: 10, fetcher: site(pages).fetcher });
+      expect(r2.items[0].status).toBe("cache");
+    }
+  });
+
+  it("2 ページ目が再試行しても取れない / 本文がない場合は partial (注記付き、KV に保存しない)", async () => {
+    const pages: Record<string, string> = {
+      "https://ex.com/feed": feedOf(["https://ex.com/f", "https://ex.com/e"]),
+      "https://ex.com/f": page("<p>F1</p>", "/f/2"), // /f/2 は常に 404
+      "https://ex.com/e": page("<p>E1</p>", "/e/2"),
+      "https://ex.com/e/2": "<html><body><p>メンテナンス中</p></body></html>", // 200 だが本文の要素がない
+    };
+    const { fetcher, calls } = site(pages);
+    const r = await buildFullTextFeed("https://ex.com/feed", "s", env, { limit: 10, fetcher, concurrency: 1 });
+    expect(r.items.map((i) => i.status)).toEqual(["partial", "partial"]);
+    expect(calls.filter((c) => c === "https://ex.com/f/2")).toHaveLength(2);
+    expect(calls.filter((c) => c === "https://ex.com/e/2")).toHaveLength(2);
+    expect(r.items[0].content).toMatch(/F1[\s\S]*<a href="https:\/\/ex\.com\/f\/2">元記事で続きを読む<\/a>/);
+    expect(r.items[1].content).toContain('<a href="https://ex.com/e/2">');
+    expect(r.items[1].content).not.toContain("メンテナンス中");
+
+    // 2 ページ目が取れるようになれば、次のリクエストで完全版になる (欠けた版は保存されていない)
+    pages["https://ex.com/f/2"] = page("<p>F2</p>");
+    pages["https://ex.com/e/2"] = page("<p>E2</p>");
+    const r2 = await buildFullTextFeed("https://ex.com/feed", "s", env, { limit: 10, fetcher: site(pages).fetcher });
+    expect(r2.items.map((i) => i.status)).toEqual(["extracted", "extracted"]);
+    expect(r2.items[0].content).toMatch(/F1[\s\S]*F2/);
+    expect(r2.items[0].content).not.toContain("取得できませんでした");
   });
 
   it("予算が1ページ目にも足りない記事は skipped (要約にフォールバック)", async () => {
