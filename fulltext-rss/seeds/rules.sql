@@ -105,3 +105,16 @@ INSERT INTO rules (url_pattern, xpath, remove_xpath, note) VALUES (
     || ' | //div[contains(concat(" ", normalize-space(@class), " "), " back-to-list ")]',
   'kawarimidoll'
 );
+
+-- TALPKEYBOARD BLOG (https://www.talpkeyboard.com/rss または /feed) — はてなブログ (独自ドメイン)。フィードは約 400 文字の要約のみ。
+-- 本文は article 内の div.entry-content。関連記事・タグ・フッターのモジュールは entry-content の外。
+-- 記事中のブログカード (iframe) は extract.ts がタイトル付きリンクに置き換えるので、
+-- その直後に残るドメイン名だけの引用 (cite.hatena-citation) を除去する。
+-- フィードの記事リンクには ?utm_source=feed が付くが、前方一致なのでそのまま一致する。
+DELETE FROM rules WHERE note = 'talpkeyboard';
+INSERT INTO rules (url_pattern, xpath, remove_xpath, note) VALUES (
+  '^https://www\.talpkeyboard\.com/entry/',
+  '//article//div[contains(concat(" ", normalize-space(@class), " "), " entry-content ")]',
+  '//cite[contains(concat(" ", normalize-space(@class), " "), " hatena-citation ")]',
+  'talpkeyboard'
+);

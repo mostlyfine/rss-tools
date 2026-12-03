@@ -20,6 +20,7 @@ Cloudflare Workers で動く「全文RSS」API。
 | 山めし礼讃 | https://fulltext-rss.mostlyfine.workers.dev/?url=https://yamameshi.doorblog.jp/index.rdf |
 | Bike News Mag | https://fulltext-rss.mostlyfine.workers.dev/?url=https://bikenewsmag.com/feed/ |
 | kawarimidoll.com | https://fulltext-rss.mostlyfine.workers.dev/?url=https://kawarimidoll.com/rss.xml |
+| TALPKEYBOARD BLOG | https://fulltext-rss.mostlyfine.workers.dev/?url=https://www.talpkeyboard.com/rss |
 | 将棋マダムのブログ（Ameba） | https://fulltext-rss.mostlyfine.workers.dev/?url=https://rssblog.ameba.jp/shogimadame/rss20.xml |
 
 Ameba は元フィードに全文が含まれているためルール不要（ルールのない記事は元フィードの本文をそのまま `content:encoded` に入れる）。
@@ -92,11 +93,13 @@ npx wrangler d1 execute fulltext-rss --remote --file seeds/rules.sql
 | 山めし礼讃（livedoor ブログ） | https://yamameshi.doorblog.jp/index.rdf （/atom.xml も可） | `div#articlebody` 内の `div.main` + `div.mainmore`（「続きを読む」以降も含めて連結） | なし |
 | Bike News Mag | https://bikenewsmag.com/feed/ | `main` 内 `ct-container` 直下の `article` の `div.entry-content`（ヘッダー等の entry-content を除外） | Google AdSense 枠と広告だけのグループ |
 | kawarimidoll.com | https://kawarimidoll.com/rss.xml | `article` 内の `div.post-content` | 前後記事ナビ・「← All posts」（記事中のリンクカードは残す） |
+| TALPKEYBOARD BLOG（はてなブログ） | https://www.talpkeyboard.com/rss （/feed も可） | `article` 内の `div.entry-content` | ブログカードの後に残るドメイン名だけの引用（`cite.hatena-citation`） |
 
 XPath の注意点:
 - HTML として評価するので、要素名は大文字/小文字を区別せず、名前空間の指定も不要です（`//DIV` も `//div` もマッチ）
 - class が複数ある場合は `contains(concat(" ", normalize-space(@class), " "), " entry-body ")` が確実です
 - `script / style / noscript / iframe / object / embed / form` と `on*` 属性、`javascript:` URL は自動で除去されます
+- タイトル付きの `iframe`（はてなブログのブログカード、YouTube の埋め込みなど）は、除去する前にタイトルを文字にしたリンクへ置き換えます。`src` のクエリに `url=<http(s) URL>` があれば、その URL（埋め込み先の実ページ）をリンク先にします
 - 出力では `class` と `data-*` 属性を削除します（RSS リーダーでは使われず、Tailwind 系のサイトでは本文の数倍のサイズになるため）。XPath の評価は削除前に行うので、ルールでは class を使えます
 - `href / src / srcset / poster` は絶対URLに変換します。srcset は URL 内のカンマ（`?resize=1536,882` など）を壊さないよう仕様どおりに解析します
 - 遅延読み込み画像は `data-src` / `data-lazy-src` / `data-sco-src` / `data-original` など `data-*-src` 形式の属性を `src` に、`data-*-srcset` を `srcset` に昇格させます

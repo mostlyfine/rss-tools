@@ -116,6 +116,29 @@ function cleanElement(el: DomElement, base: string) {
 }
 
 /**
+ * タイトル付きの埋め込み (iframe) をリンクに置き換える。iframe は RSS では除去するため、
+ * ブログカード (はてなブログの hatenablog-parts.com など) や動画の埋め込みが消えてしまうのを防ぐ。
+ * src のクエリに url=<http(s) URL> があればそれ (埋め込み先の実ページ) をリンク先にする。
+ */
+function embedsToLinks(document: any, base: string) {
+  for (const f of Array.from(document.querySelectorAll("iframe[src][title]") as ArrayLike<any>)) {
+    const title = (f.getAttribute("title") ?? "").trim();
+    let href = absolutize(f.getAttribute("src") ?? "", base);
+    try {
+      const inner = new URL(href).searchParams.get("url");
+      if (inner && /^https?:\/\//i.test(inner)) href = inner;
+    } catch {
+      continue;
+    }
+    if (!title || !/^https?:\/\//i.test(href)) continue;
+    const a = document.createElement("a");
+    a.setAttribute("href", href);
+    a.textContent = title;
+    f.replaceWith(a);
+  }
+}
+
+/**
  * srcset の各候補の URL を絶対化する。
  * URL 自体にカンマを含む場合 (WordPress/Jetpack の "?resize=1536,882" など) があるため、
  * 単純な split(",") ではなく HTML 仕様の手順どおり「空白までが URL、続く記述子はカンマまで」と解釈する。
@@ -210,6 +233,7 @@ export function extractPage(html: string, baseUrl: string, rule: ExtractRule): E
     const removed = select(rule.remove_xpath, document);
     if (Array.isArray(removed)) for (const n of removed) (n as DomNode).remove?.();
   }
+  embedsToLinks(document, base);
   for (const el of Array.from(document.querySelectorAll(DROP_TAGS.join(",")) as ArrayLike<DomElement>)) el.remove();
   // linkedom は文字参照ごとにテキストノードを分割するので、text() が期待通り動くよう結合する
   document.documentElement?.normalize();

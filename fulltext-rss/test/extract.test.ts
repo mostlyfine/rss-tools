@@ -63,6 +63,17 @@ describe("extractContent", () => {
     expect(absolutizeSrcset("a.jpg, b.jpg?x=1,2 2x", "https://ex.com/")).toBe("https://ex.com/a.jpg, https://ex.com/b.jpg?x=1,2 2x");
   });
 
+  it("タイトル付きの iframe (ブログカード等) はリンクに置き換え、url= パラメータがあればそれを使う", () => {
+    const html = `<div id="b"><p><iframe src="https://hatenablog-parts.com/embed?url=https%3A%2F%2Fex.com%2Fentry%2Fa" title="記事A - Blog" class="embed-card"></iframe></p>
+      <iframe src="/embed/video1" title="動画"></iframe><iframe src="https://ads.example/x"></iframe><iframe src="javascript:alert(1)" title="x"></iframe></div>`;
+    const out = extractContent(html, "https://ex.com/p/1", { xpath: '//div[@id="b"]' })!;
+    expect(out).toContain('<a href="https://ex.com/entry/a">記事A - Blog</a>');
+    expect(out).toContain('<a href="https://ex.com/embed/video1">動画</a>');
+    expect(out).not.toContain("<iframe");
+    expect(out).not.toContain("ads.example");
+    expect(out).not.toContain("javascript:");
+  });
+
   it("マッチしなければ null", () => {
     expect(extractContent(html, "https://ex.com/", { xpath: '//*[@id="nothing"]' })).toBeNull();
   });
